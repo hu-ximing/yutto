@@ -153,3 +153,33 @@ def test_planner_resolves_nested_temporary_paths_and_forced_transcode(tmp_path: 
     assert plan.audio_save_codec == "mp3"
     assert plan.requires_audio_transcode_notice is True
     assert request.stream.audio_save_codec == "copy"
+
+
+@pytest.mark.parametrize(
+    ("cover", "save_cover", "cover_data", "expected_embed", "expected_save"),
+    [
+        (True, False, b"cover", True, False),
+        (True, True, b"cover", True, True),
+        (False, True, b"cover", False, True),
+        (False, False, b"cover", False, False),
+        (False, True, None, False, False),
+        (True, True, None, False, False),
+    ],
+)
+def test_planner_tracks_embed_cover_and_save_cover_independently(
+    tmp_path: Path,
+    cover: bool,
+    save_cover: bool,
+    cover_data: bytes | None,
+    expected_embed: bool,
+    expected_save: bool,
+):
+    episode = make_resource_only_episode()
+    episode["cover_data"] = cover_data
+    request = make_request(tmp_path, video=True, audio=True, save_cover=save_cover)
+    request.resources.cover = cover
+
+    plan = DownloadPlanner().plan(episode, request)
+
+    assert plan.resources.embed_cover is expected_embed
+    assert plan.resources.save_cover is expected_save

@@ -45,7 +45,7 @@ class MediaMuxer:
             output.use(audio_input)
             output.set_acodec(plan.audio_save_codec)
 
-        if plan.video is not None and plan.resources.has_cover:
+        if plan.video is not None and plan.resources.embed_cover:
             cover_input = command_builder.add_video_input(plan.paths.cover)
             output.use(cover_input)
             output.set_cover(cover_input, codec=get_cover_codec(plan.paths.cover))

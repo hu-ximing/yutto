@@ -88,7 +88,7 @@ class DownloadResources:
     has_metadata: bool
     embed_metadata: bool
     embedded_metadata: EmbeddedMetadataPlan | None
-    has_cover: bool
+    embed_cover: bool
     has_chapter_info: bool
     save_cover: bool
     danmaku_width: int
@@ -200,9 +200,9 @@ class DownloadPlanner:
             and (request.resources.metadata or not request.resources.embed_metadata),
             embed_metadata=embed_metadata,
             embedded_metadata=embedded_metadata_plan,
-            has_cover=episode_data["cover_data"] is not None,
+            embed_cover=request.resources.cover and episode_data["cover_data"] is not None,
             has_chapter_info=bool(episode_data["chapter_info_data"]),
-            save_cover=request.resources.save_cover,
+            save_cover=request.resources.save_cover and episode_data["cover_data"] is not None,
             danmaku_width=video_candidate["width"] if video_candidate is not None else 1920,
             danmaku_height=video_candidate["height"] if video_candidate is not None else 1080,
             metadata=MetadataPlan(

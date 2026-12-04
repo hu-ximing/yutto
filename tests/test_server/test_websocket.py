@@ -280,7 +280,10 @@ async def test_server_info_and_exact_origin_allowlist():
                     {
                         "request": {
                             "source": {"url": "BV1xx"},
-                            "resources": {"cover": False, "save_cover": True},
+                            "stream": {
+                                "video_download_codec": "avc",
+                                "video_download_codec_priority": ["hevc"],
+                            },
                         }
                     },
                 )

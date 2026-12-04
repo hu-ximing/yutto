@@ -368,7 +368,9 @@ def add_download_arguments(parser: argparse.ArgumentParser, settings: YuttoSetti
     group_resource.add_argument(
         "--danmaku-only",
         dest="require_danmaku",
-        action=create_select_required_action(select=["danmaku"], deselect=invert_selection(["danmaku"])),
+        action=create_select_required_action(
+            select=["danmaku"], deselect=invert_selection(["danmaku"]), save_cover=False
+        ),
         help="仅生成弹幕文件",
     )
     group_resource.add_argument(
@@ -380,7 +382,9 @@ def add_download_arguments(parser: argparse.ArgumentParser, settings: YuttoSetti
     group_resource.add_argument(
         "--subtitle-only",
         dest="require_subtitle",
-        action=create_select_required_action(select=["subtitle"], deselect=invert_selection(["subtitle"])),
+        action=create_select_required_action(
+            select=["subtitle"], deselect=invert_selection(["subtitle"]), save_cover=False
+        ),
         help="仅生成字幕文件",
     )
     group_resource.add_argument(
@@ -399,7 +403,9 @@ def add_download_arguments(parser: argparse.ArgumentParser, settings: YuttoSetti
     group_resource.add_argument(
         "--metadata-only",
         dest="require_metadata",
-        action=create_select_required_action(select=["metadata"], deselect=invert_selection(["metadata"])),
+        action=create_select_required_action(
+            select=["metadata"], deselect=invert_selection(["metadata"]), save_cover=False
+        ),
         help="仅生成元数据文件",
     )
     group_resource.add_argument(
@@ -430,7 +436,7 @@ def add_download_arguments(parser: argparse.ArgumentParser, settings: YuttoSetti
         "--save-cover",
         default=settings.resource.save_cover,
         action="store_true",
-        help="生成视频流封面后单独保存封面文件",
+        help="单独保存封面文件（可与 --no-cover 组合使用以仅保存独立封面而不嵌入视频流）",
     )
     group_resource.set_defaults(
         require_video=settings.resource.require_video,
@@ -610,7 +616,10 @@ def add_auth_storage_arguments(parser: argparse.ArgumentParser, settings: YuttoS
 
 
 def create_select_required_action(
-    select: list[DownloadResourceType] | None = None, deselect: list[DownloadResourceType] | None = None
+    select: list[DownloadResourceType] | None = None,
+    deselect: list[DownloadResourceType] | None = None,
+    *,
+    save_cover: bool | None = None,
 ):
     selected_items = select or []
     deselected_items = deselect or []
@@ -632,6 +641,8 @@ def create_select_required_action(
                 setattr(namespace, f"require_{select_item}", True)
             for deselect_item in deselected_items:
                 setattr(namespace, f"require_{deselect_item}", False)
+            if save_cover is not None:
+                namespace.save_cover = save_cover
 
     return SelectRequiredAction
 

@@ -95,10 +95,12 @@ aside: true
 
 :::
 
-## 生成视频流封面时单独保存封面
+## 单独保存封面文件
 
 - 参数 `--save-cover`
 - 默认值 `False`
+
+可单独启用，也可与 `--no-cover` 组合使用（仅保存独立封面文件，不将封面嵌入视频流）。
 
 ## 仅生成视频封面
 
@@ -174,7 +176,9 @@ require_danmaku = false
 - 配置项 `resource.require_chapter_info`
 - 默认值 `True`
 
-### 生成视频流封面时单独保存封面
+### 是否单独保存封面文件
 
 - 配置项 `resource.save_cover`
 - 默认值 `False`
+
+可与 `resource.require_cover = false` 组合使用，仅保存独立封面文件而不嵌入视频流。

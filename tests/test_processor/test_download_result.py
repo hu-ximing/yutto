@@ -266,3 +266,66 @@ def test_multi_part_protobuf_danmaku_returns_every_output_path(tmp_path: Path):
 
     assert paths == [tmp_path / "video_00.pb", tmp_path / "video_01.pb"]
     assert [path.read_bytes() for path in paths] == [b"first", b"second"]
+
+
+@as_sync
+async def test_save_cover_without_embed_cover_skips_mux_cover_and_saves_poster(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    recorded_args: list[list[str]] = []
+
+    class RecordingFFmpeg:
+        async def exec_async(self, args: list[str]) -> subprocess.CompletedProcess[bytes]:
+            recorded_args.append(args)
+            Path(args[-1]).write_bytes(b"muxed video")
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    async def write_media_fragments(_scope: ExecutionScope, plan: DownloadPlan) -> None:
+        plan.paths.video.write_bytes(b"video bytes")
+        plan.paths.audio.write_bytes(b"audio bytes")
+
+    episode = make_media_episode()
+    episode["videos"] = [
+        {
+            "url": "https://signed.example.test/video?token=video-secret",
+            "mirrors": [],
+            "codec": "avc",
+            "width": 1920,
+            "height": 1080,
+            "quality": 80,
+        }
+    ]
+    episode["subtitles"] = []
+    episode["metadata"] = None
+    episode["danmaku"] = {"source_type": None, "save_type": None, "data": []}
+    episode["chapter_info_data"] = []
+
+    request = make_request(tmp_path, video=True, audio=True, save_cover=True)
+    request.resources.cover = False
+
+    muxer = MediaMuxer(RecordingFFmpeg())
+    monkeypatch.setattr(executor_module, "download_video_and_audio", write_media_fragments)
+    monkeypatch.setattr(executor_module, "MediaMuxer", lambda: muxer)
+
+    result = await process_download(
+        ExecutionScope(cast("Any", object())),
+        episode,
+        request,
+    )
+
+    output_dir = tmp_path / "output/series"
+    temporary_dir = tmp_path / "temporary/series"
+    assert result == ItemResult(
+        state=ItemState.DONE,
+        output_path=output_dir / "episode.mp4",
+        artifacts=(
+            Artifact(kind=ArtifactKind.COVER, path=output_dir / "episode-poster.jpg"),
+            Artifact(kind=ArtifactKind.MEDIA, path=output_dir / "episode.mp4"),
+        ),
+    )
+    assert (output_dir / "episode-poster.jpg").read_bytes() == b"cover"
+    assert not (temporary_dir / "episode_cover.jpg").exists()
+    assert len(recorded_args) == 1
+    assert "attached_pic" not in recorded_args[0]
+    assert str(temporary_dir / "episode_cover.jpg") not in recorded_args[0]

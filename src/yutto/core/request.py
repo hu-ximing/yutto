@@ -61,8 +61,6 @@ class ResourceRequestOptions(_RequestModel):
 
     @model_validator(mode="after")
     def enable_save_cover_for_cover_only(self) -> Self:
-        if self.save_cover and not self.cover:
-            raise ValueError("save_cover requires cover")
         if self.cover and not any(
             (
                 self.video,

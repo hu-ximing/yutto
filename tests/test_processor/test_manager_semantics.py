@@ -213,6 +213,49 @@ async def test_process_request_preserves_extractor_mapping_and_passes_download_r
 
 
 @as_sync
+async def test_resolve_request_fetches_cover_when_only_save_cover_is_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    captured_extractor_options: dict[str, Any] | None = None
+
+    class FakeExtractor:
+        def resolve_shortcut(self, url: str) -> tuple[bool, str]:
+            return False, url
+
+        def match(self, url: str) -> bool:
+            return url == "https://www.bilibili.com/video/BV1test"
+
+        async def __call__(
+            self,
+            scope: ExecutionScope,
+            options: ExtractorOptions,
+        ) -> ExtractorResolveOutcome:
+            nonlocal captured_extractor_options
+            captured_extractor_options = dict(options)
+            return ResolveOutcome(items=())
+
+    async def fake_validate_user_info(scope: ExecutionScope, check_option: dict[str, bool]) -> bool:
+        return True
+
+    async def fake_get_redirected_url(scope: ExecutionScope, url: str):
+        return Success("https://www.bilibili.com/video/BV1test")
+
+    monkeypatch.setattr(download_manager_module, "UgcVideoExtractor", FakeExtractor)
+    monkeypatch.setattr(download_manager_module, "validate_user_info", fake_validate_user_info)
+    monkeypatch.setattr(Fetcher, "get_redirected_url", fake_get_redirected_url)
+
+    request = make_request(tmp_path)
+    request.resources.cover = False
+    request.resources.save_cover = True
+
+    await DownloadManager().resolve_request(ExecutionScope(cast("Any", object())), request)
+
+    assert captured_extractor_options is not None
+    assert captured_extractor_options["require_cover"] is True
+
+
+@as_sync
 async def test_process_request_does_not_create_unreached_episode_coroutines(monkeypatch: pytest.MonkeyPatch):
     first_episode = make_episode("series/first")
     second_episode = make_episode("series/second")

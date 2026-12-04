@@ -322,14 +322,63 @@ def test_cover_only_request_keeps_existing_save_cover_semantics():
     )
 
 
-def test_core_rejects_save_cover_when_cover_is_disabled():
-    with pytest.raises(ValueError, match="save_cover requires cover"):
-        DownloadRequest.model_validate(
-            {
-                "source": {"url": "BV1xx"},
-                "resources": {"cover": False, "save_cover": True},
+def test_core_allows_save_cover_when_cover_is_disabled():
+    request = DownloadRequest.model_validate(
+        {
+            "source": {"url": "BV1xx"},
+            "resources": {"cover": False, "save_cover": True},
+        }
+    )
+
+    assert request.resources.cover is False
+    assert request.resources.save_cover is True
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--no-cover", "--save-cover"],
+        ["--save-cover", "--no-cover"],
+    ],
+)
+def test_cli_allows_no_cover_with_save_cover(monkeypatch: pytest.MonkeyPatch, flags: list[str]):
+    monkeypatch.setattr(
+        validator_module,
+        "FFmpeg",
+        lambda: SimpleNamespace(video_encodecs=["libx264"], audio_encodecs=["aac"]),
+    )
+    args = parse_download_args(["BV1xx", *flags])
+    validator_module.validate_basic_arguments(args)
+    request = download_request_from_namespace(args)
+
+    assert request.resources.cover is False
+    assert request.resources.save_cover is True
+
+
+@pytest.mark.parametrize("only_flag", ["--danmaku-only", "--subtitle-only", "--metadata-only"])
+def test_non_cover_only_flags_clear_configured_save_cover(only_flag: str):
+    settings = YuttoSettings.model_validate(
+        {
+            "resource": {
+                "require_cover": False,
+                "save_cover": True,
             }
-        )
+        }
+    )
+    parser = argparse.ArgumentParser()
+    add_download_arguments(parser, settings)
+    request = download_request_from_namespace(parser.parse_args(["BV1xx", only_flag]))
+
+    assert request.resources.cover is False
+    assert request.resources.save_cover is False
+
+
+def test_only_flag_followed_by_save_cover_enables_save_cover():
+    request = download_request_from_namespace(parse_download_args(["BV1xx", "--danmaku-only", "--save-cover"]))
+
+    assert request.resources.danmaku is True
+    assert request.resources.cover is False
+    assert request.resources.save_cover is True
 
 
 @pytest.mark.parametrize("priority", [[], ["hevc", "av1"]])
