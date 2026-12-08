@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
+from returns.result import Success
 
 from yutto.api.ugc_video import (
     get_ugc_video_info,
@@ -10,7 +13,7 @@ from yutto.api.ugc_video import (
 )
 from yutto.core.execution import ExecutionScope
 from yutto.types import AId, BvId, CId, EpisodeId
-from yutto.utils.fetcher import create_client
+from yutto.utils.fetcher import Fetcher, create_client
 from yutto.utils.functional import as_sync
 
 
@@ -99,3 +102,81 @@ async def test_get_ugc_video_subtitles():
         subtitles = await get_ugc_video_subtitles(scope, avid=avid, cid=cid)
         assert len(subtitles) > 0
         assert len(subtitles[0]["lines"]) > 0
+
+
+@pytest.mark.processor
+@pytest.mark.parametrize(
+    ("avid", "expected_key", "expected_value"),
+    [
+        (BvId("BV13EnG63ESV"), "bvid", "BV13EnG63ESV"),
+        (AId("117461030542986"), "aid", "117461030542986"),
+    ],
+)
+@as_sync
+async def test_get_ugc_video_info_uses_wbi_view(
+    monkeypatch: pytest.MonkeyPatch,
+    avid: AId | BvId,
+    expected_key: str,
+    expected_value: str,
+):
+    captured: list[tuple[str, dict[str, Any] | None]] = []
+
+    async def fake_fetch_json(
+        scope: ExecutionScope,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+    ):
+        captured.append((url, params))
+        if url == "https://api.bilibili.com/x/web-interface/nav":
+            return Success(
+                {
+                    "data": {
+                        "wbi_img": {
+                            "img_url": "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png",
+                            "sub_url": "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png",
+                        }
+                    }
+                }
+            )
+        if url == "https://api.bilibili.com/x/web-interface/wbi/view":
+            return Success(
+                {
+                    "code": 0,
+                    "data": {
+                        "bvid": "BV13EnG63ESV",
+                        "aid": 117461030542986,
+                        "pic": "https://example.com/cover.jpg",
+                        "title": "测试标题",
+                        "pubdate": 1700000000,
+                        "desc": "测试简介",
+                        "tname": "生活",
+                        "owner": {
+                            "name": "测试UP",
+                            "face": "https://example.com/face.jpg",
+                            "mid": 12345,
+                        },
+                        "pages": [{"cid": 42843178215, "part": "P1"}],
+                    },
+                }
+            )
+        if url.startswith("http://api.bilibili.com/x/tag/archive/tags"):
+            return Success({"code": 0, "data": [{"tag_name": "测试标签"}]})
+        raise AssertionError(f"unexpected url: {url}")
+
+    monkeypatch.setattr(Fetcher, "fetch_json", fake_fetch_json)
+    scope = ExecutionScope(cast("Any", object()))
+
+    video_info = await get_ugc_video_info(scope, avid)
+
+    assert video_info["bvid"] == BvId("BV13EnG63ESV")
+    assert video_info["aid"] == AId("117461030542986")
+    assert video_info["title"] == "测试标题"
+    assert video_info["tag"] == ["测试标签"]
+    assert captured[1][0] == "https://api.bilibili.com/x/web-interface/wbi/view"
+    view_params = captured[1][1]
+    assert view_params is not None
+    assert view_params[expected_key] == expected_value
+    assert ("aid" if expected_key == "bvid" else "bvid") not in view_params
+    assert "w_rid" in view_params
+    assert "wts" in view_params
